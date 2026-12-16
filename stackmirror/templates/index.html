@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <title>StackMirror | API Integration Dashboard</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <script src="{{ url_for('static', filename='dashboard.js') }}" defer></script>
+</head>
+<body>
+    <aside class="sidebar">
+        <a class="brand" href="/" aria-label="StackMirror dashboard">
+            <span class="brand-icon" aria-hidden="true">S</span>
+            <span>StackMirror</span>
+        </a>
+        <p class="nav-label">WORKSPACE</p>
+        <a class="nav-item active" href="#dashboard">Dashboard</a>
+        <a class="nav-item" href="#issues">API analysis</a>
+        <div class="sidebar-bottom">
+            <span class="status-dot" aria-hidden="true"></span>
+            Local scanner
+            <p class="muted">Rule-based analysis</p>
+        </div>
+    </aside>
+
+    <main class="main" id="dashboard">
+        <header class="topbar">
+            <div>
+                <p class="eyebrow">DEVELOPER TOOLS / OVERVIEW</p>
+                <h1>Integration dashboard</h1>
+                <p class="muted">Compare detected frontend API calls with Spring mappings.</p>
+            </div>
+            <button class="secondary-button" id="refresh-button" type="button">
+                Refresh results
+            </button>
+            <nav class="report-links" aria-label="Download scan reports">
+                <a class="secondary-button" id="json-report" href="/api/reports/json" hidden>
+                    Download JSON
+                </a>
+                <a class="secondary-button" id="html-report" href="/api/reports/html" hidden>
+                    Download HTML
+                </a>
+            </nav>
+        </header>
+
+        <section class="scan-panel" aria-labelledby="scan-heading">
+            <div>
+                <p class="eyebrow">LOCAL REPOSITORY</p>
+                <h2 id="scan-heading">Scan a repository</h2>
+                <p class="muted">Reads source files only. Scanned code is not executed.</p>
+            </div>
+            <form id="scan-form" method="post" action="/scan">
+                <label for="repo-path">Repository folder path</label>
+                <div class="scan-controls">
+                    <input id="repo-path" name="repo_path" type="text"
+                           value="{{ demo_path }}" autocomplete="off" required>
+                    <button class="primary-button" id="scan-button" type="submit">
+                        Scan repository
+                    </button>
+                </div>
+            </form>
+            <p id="scan-status" class="scan-status" role="status" aria-live="polite">
+                Ready to scan. Use the included demo repository or enter a local folder.
+            </p>
+        </section>
+
+        <div id="error-banner" class="error-banner" role="alert"
+             {% if not initial_error %}hidden{% endif %}>{{ initial_error or "" }}</div>
+
+        <section class="stats-grid" aria-label="Scan summary">
+            <article class="stat-card">
+                <p>Files scanned</p>
+                <h2 id="metric-files">—</h2>
+                <span>Supported source files read</span>
+            </article>
+            <article class="stat-card">
+                <p>Frontend API calls</p>
+                <h2 id="metric-calls">—</h2>
+                <span>Detected call sites, not unique routes</span>
+            </article>
+            <article class="stat-card">
+                <p>Backend routes</p>
+                <h2 id="metric-backend">—</h2>
+                <span>Detected Spring mappings</span>
+            </article>
+            <article class="stat-card">
+                <p>Exact matches</p>
+                <h2 id="metric-exact" class="green">—</h2>
+                <span>Same normalized route and method</span>
+            </article>
+            <article class="stat-card">
+                <p>Pattern matches</p>
+                <h2 id="metric-pattern" class="green">—</h2>
+                <span>Compatible route parameters</span>
+            </article>
+            <article class="stat-card">
+                <p>Potential mismatches</p>
+                <h2 id="metric-mismatches" class="red">—</h2>
+                <span>Requires developer review</span>
+            </article>
+            <article class="stat-card">
+                <p>Unverified calls</p>
+                <h2 id="metric-unverified" class="orange">—</h2>
+                <span>Static resolution was inconclusive</span>
+            </article>
+        </section>
+
+        <section class="panel" id="issues" aria-labelledby="results-heading">
+            <div class="panel-header">
+                <div>
+                    <p class="eyebrow">SCAN OUTPUT</p>
+                    <h2 id="results-heading">API analysis results</h2>
+                    <p id="repository-label" class="muted">No scan loaded yet.</p>
+                </div>
+                <p id="endpoint-count" class="endpoint-count"></p>
+            </div>
+
+            <div class="toolbar">
+                <div class="filter-field">
+                    <label for="search">Search results</label>
+                    <input id="search" type="search"
+                           placeholder="Endpoint, method, file, or message">
+                </div>
+                <div class="filter-field">
+                    <label for="status-filter">Status</label>
+                    <select id="status-filter">
+                        <option value="All">All statuses</option>
+                        <option value="Exact match">Exact match</option>
+                        <option value="Pattern match">Pattern match</option>
+                        <option value="Potential mismatch">Potential mismatch</option>
+                        <option value="Unverified">Unverified</option>
+                    </select>
+                </div>
+                <div class="filter-field" id="severity-filter-field" hidden>
+                    <label for="severity-filter">Severity</label>
+                    <select id="severity-filter">
+                        <option value="All">All severities</option>
+                    </select>
+                </div>
+                <button class="secondary-button clear-button" id="clear-filters"
+                        type="button">Clear filters</button>
+            </div>
+
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Frontend call</th>
+                            <th scope="col">Backend endpoint</th>
+                            <th scope="col">Analysis status</th>
+                            <th scope="col" id="severity-heading" hidden>Severity</th>
+                            <th scope="col"><span class="visually-hidden">Details</span></th>
+                        </tr>
+                    </thead>
+                    <tbody id="results-body"></tbody>
+                </table>
+                <div id="empty-state" class="empty-state">
+                    <h3>No scan results yet</h3>
+                    <p>Scan a repository to see detected calls and route comparisons.</p>
+                </div>
+            </div>
+            <details class="limitations">
+                <summary>Scanner limitations</summary>
+                <ul id="limitations-list">
+                    <li>Scan a repository to load scanner limitations.</li>
+                </ul>
+            </details>
+        </section>
+
+        <footer>StackMirror · Local-first, rule-based integration analysis</footer>
+    </main>
+
+    <dialog id="details-dialog" aria-labelledby="details-title">
+        <div class="dialog-header">
+            <div>
+                <p class="eyebrow">CALL DETAILS</p>
+                <h2 id="details-title">API analysis detail</h2>
+            </div>
+            <button class="close-button" id="close-dialog" type="button"
+                    aria-label="Close details">×</button>
+        </div>
+        <div id="details-content"></div>
+        <section class="ai-panel" aria-labelledby="ai-heading">
+            <p class="eyebrow">OPTIONAL EXTERNAL ANALYSIS</p>
+            <h3 id="ai-heading">AI-generated explanation</h3>
+            <p class="muted">
+                Only this finding's redacted route evidence and short source lines
+                are sent to OpenAI when you request an explanation.
+            </p>
+            <button class="primary-button" id="ai-explain" type="button">
+                Explain with AI
+            </button>
+            <p id="ai-status" role="status" aria-live="polite"></p>
+            <div id="ai-content"></div>
+        </section>
+        <div class="dialog-footer">
+            <button class="primary-button" id="dialog-done" type="button">Close</button>
+        </div>
+    </dialog>
+</body>
+</html>
